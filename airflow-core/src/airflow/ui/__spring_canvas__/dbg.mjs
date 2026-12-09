@@ -1,0 +1,12 @@
+import { chromium } from "@playwright/test";
+const T0=Date.now(); const b = await chromium.launch({executablePath: process.env.CH});
+const p = await b.newPage();
+p.on("console", m => console.log("C:", m.type(), m.text().slice(0,300)));
+p.on("pageerror", e => console.log("PE:", String(e.stack||e).slice(0,800)));
+p.on("response", r => { if(r.status()>=400) console.log("BAD", r.status(), r.url()) }); p.on("request", r => { if(true) console.log("REQ", r.url()) }); p.on("requestfailed", r => console.log("RF:", r.url()));
+await p.route(/\/(api|ui)\//, r => { const u=r.request().url(); console.log("API", u); r.fulfill({status:200, contentType:"application/json", body: u.includes("/ui/config") ? JSON.stringify({page_size:15,instance_name:"Airflow",auto_refresh_interval:3}) : "{}"}); });
+await p.addInitScript(() => { addEventListener("unhandledrejection", e => console.log("UNHANDLED", String(e.reason && e.reason.stack || e.reason))); addEventListener("error", e => console.log("ERR", e.message)); });
+await p.goto("http://localhost:5173/", {waitUntil:"load"});
+await p.waitForTimeout(12000);
+console.log("T", Date.now()-T0); for (const mod of ["/src/pages/LandingPage.tsx","/src/layouts/BaseLayout.tsx","/src/router.tsx","/src/main.tsx"]) console.log("IMP", mod, await Promise.race([p.evaluate(async (mod) => { try { const m = await import(mod); return Object.keys(m).join(","); } catch (e) { return "FAIL " + e.message + e.stack; } }, mod), new Promise(r => setTimeout(() => r("TIMEOUT"), 10000))])); console.log("ROOT:", (await p.innerHTML("#root")).slice(0,1500)); console.log("TEXT:", (await p.innerText("body")).slice(0,300));
+await b.close();
